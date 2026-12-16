@@ -1,0 +1,1 @@
+"""ModelDock resources package."""

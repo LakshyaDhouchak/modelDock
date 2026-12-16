@@ -1,0 +1,55 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "modeldock-control"
+dynamic = ["version"]
+description = "Your local AI environment. One control center."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "THIRD_PARTY_LICENSES.txt"]
+keywords = ["llm", "local-ai", "gpu", "monitoring", "dashboard", "ollama"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Programming Language :: Python :: 3",
+  "Typing :: Typed",
+]
+requires-python = ">=3.10"
+dependencies = ["fastapi>=0.110", "httpx>=0.27", "nvidia-ml-py>=12", "psutil>=5.9", "pydantic>=2.6", "uvicorn[standard]>=0.29"]
+
+[project.optional-dependencies]
+dev = ["types-psutil", "pytest>=8", "httpx>=0.27", "ruff>=0.4", "mypy>=1.10", "build", "twine", "playwright>=1.45"]
+
+[tool.hatch.version]
+path = "src/modeldock/_version.py"
+
+[tool.hatch.build]
+artifacts = ["src/modeldock/web/dist/**"]
+
+[tool.hatch.build.targets.sdist]
+exclude = [".next/", "uv.lock"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/modeldock"]
+
+[tool.ruff]
+line-length = 100
+src = ["src"]
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S"]
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S104", "E501"]
+"src/modeldock/adapters/hardware/nvidia.py" = ["B023"]
+
+[tool.mypy]
+strict = true
+packages = ["modeldock"]
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = "pynvml"
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

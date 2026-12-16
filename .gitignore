@@ -1,0 +1,10 @@
+.next/
+.venv/
+__pycache__/
+*.egg-info/
+node_modules/
+dist/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+uv.lock
