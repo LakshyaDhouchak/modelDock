@@ -78,7 +78,7 @@ from modeldock import ModelDock
 model = AutoModelForCausalLM.from_pretrained("gpt2")
 
 with ModelDock() as dock:
-    dock.track_model("gpt2", model)          # appears under runtime "transformers"
+    dock.track_model("gpt2", model)  # appears under runtime "transformers"
     dock.start(block=False)
     with dock.workload("generate", runtime="transformers", model="gpt2"):
         ...
@@ -131,8 +131,9 @@ class MyRuntime(RuntimeAdapter):
 
     async def health(self) -> RuntimeHealth:
         # Probe your server here. Report failures as ERROR or DISCONNECTED; do not raise.
-        return RuntimeHealth(state=ConnectionState.CONNECTED,
-                             checked_at=datetime.now(timezone.utc), version="1.0")
+        return RuntimeHealth(
+            state=ConnectionState.CONNECTED, checked_at=datetime.now(timezone.utc), version="1.0"
+        )
 
     async def list_models(self) -> list[ModelInfo]:
         return [ModelInfo(name="demo-7b", runtime=self.name, loaded=True)]

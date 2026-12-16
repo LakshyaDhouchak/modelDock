@@ -153,12 +153,14 @@ At most **16** WebSocket connections are accepted at once; extra connections are
 ```python
 import asyncio, json, websockets
 
+
 async def main():
     async with websockets.connect("ws://127.0.0.1:8765/api/ws") as ws:
         async for raw in ws:
             msg = json.loads(raw)
             if msg["type"] == "event":
                 print(msg["data"]["type"], msg["data"]["message"])
+
 
 asyncio.run(main())
 ```

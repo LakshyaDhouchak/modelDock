@@ -45,8 +45,8 @@ def event_router(
             for event in batch:
                 await send(ws, {"type": "event", "data": event.model_dump(mode="json")})
                 cursor = event.id
-            snapshot = await asyncio.to_thread(monitor.latest)
-            if snapshot.timestamp != sampled:
+            snapshot = monitor.last()
+            if snapshot is not None and snapshot.timestamp != sampled:
                 sampled = snapshot.timestamp
                 await send(ws, {"type": "resources", "data": snapshot.model_dump(mode="json")})
             if len(batch) < BATCH:

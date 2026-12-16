@@ -64,7 +64,7 @@ Raises `ConfigurationError` if a value is invalid.
 ```python
 dock = ModelDock()
 dock.start(block=False)
-print(dock.status().state)      # LifecycleState.RUNNING
+print(dock.status().state)  # LifecycleState.RUNNING
 dock.close()
 ```
 
@@ -80,7 +80,7 @@ snap = dock.resources()
 print(snap.cpu_percent, snap.ram_percent)
 for gpu in snap.gpus:
     print(gpu.name, gpu.vram_used_bytes, gpu.vram_total_bytes)
-print(snap.errors)              # e.g. {"gpu": "NVIDIA telemetry unavailable: ..."}
+print(snap.errors)  # e.g. {"gpu": "NVIDIA telemetry unavailable: ..."}
 ```
 
 Values that could not be measured are `None`.
@@ -149,9 +149,15 @@ marks the workload running. Leaving the block records the outcome:
 The exception still propagates to your code. ModelDock records it; it does not swallow it.
 
 ```python
-with dock.workload("summarise", runtime="ollama", model="llama3",
-                   priority=5, timeout=60, request_id="job-42",
-                   metadata={"dataset": "news"}) as session:
+with dock.workload(
+    "summarise",
+    runtime="ollama",
+    model="llama3",
+    priority=5,
+    timeout=60,
+    request_id="job-42",
+    metadata={"dataset": "news"},
+) as session:
     ...
 ```
 
@@ -201,7 +207,7 @@ A typical generation loop:
 
 ```python
 with dock.workload("chat", runtime="ollama", model="llama3") as s:
-    s.record_content(prompt=prompt)            # no-op unless capture is enabled
+    s.record_content(prompt=prompt)  # no-op unless capture is enabled
     first = True
     for chunk in stream(prompt):
         if first:
@@ -223,7 +229,7 @@ with dock.workload("chat", runtime="ollama", model="llama3") as s:
 
 ```python
 decision = dock.check_admission(vram_estimate=8 * 1024**3)
-print(decision)       # includes the action and human-readable reasons
+print(decision)  # includes the action and human-readable reasons
 ```
 
 ## Settings and data

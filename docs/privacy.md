@@ -42,7 +42,7 @@ Off by default. To store prompt and response text, **both** must be true:
 with ModelDock(capture_content=True) as dock:
     with dock.workload("chat") as s:
         stored = s.record_content(prompt="Hello", response="Hi there")
-        print(stored)   # True only because capture is on
+        print(stored)  # True only because capture is on
 ```
 
 Captured text:
@@ -57,13 +57,13 @@ captured; purge it with the `content` scope.
 ## Retention and deletion
 
 ```python
-dock.update_settings(history_retention_days=7)   # keep less history
+dock.update_settings(history_retention_days=7)  # keep less history
 
-dock.purge_data("content")     # captured prompts and responses
-dock.purge_data("logs")        # all workload logs, including content
-dock.purge_data("history")     # stored resource samples
-dock.purge_data("events")      # the event log
-dock.purge_data("workloads")   # finished workloads and their logs and samples
+dock.purge_data("content")  # captured prompts and responses
+dock.purge_data("logs")  # all workload logs, including content
+dock.purge_data("history")  # stored resource samples
+dock.purge_data("events")  # the event log
+dock.purge_data("workloads")  # finished workloads and their logs and samples
 ```
 
 The same actions are under **Settings → Data** in the dashboard, each with a confirmation.

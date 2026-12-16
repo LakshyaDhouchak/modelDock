@@ -49,8 +49,8 @@ Stored history only covers time ModelDock was running. Gaps are shown as gaps, n
 ## Accessing resource data
 
 ```python
-dock.resources()          # latest ResourceSnapshot
-dock.resource_history()   # in-memory list, oldest first
+dock.resources()  # latest ResourceSnapshot
+dock.resource_history()  # in-memory list, oldest first
 ```
 
 HTTP: `GET /api/resources`, `GET /api/resources/history`, and
@@ -80,7 +80,7 @@ class MyGpuProvider:
     def sample(self) -> tuple[list[GpuStats], dict[int, int]]:
         """Return (GPUs, {pid: vram_bytes}). Use None for anything you cannot read."""
         try:
-            gpus = read_my_vendor_gpus()           # your code
+            gpus = read_my_vendor_gpus()  # your code
         except Exception as exc:
             self.error = f"my-vendor telemetry unavailable: {exc}"
             return [], {}

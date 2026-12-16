@@ -87,17 +87,17 @@ The SDK is the primary interface. The dashboard reads the same data.
 from modeldock import ModelDock
 
 with ModelDock() as dock:
-    dock.start(block=False)                       # dashboard runs in the background
+    dock.start(block=False)  # dashboard runs in the background
 
     with dock.workload(
         "nightly-eval",
         runtime="ollama",
         model="llama3",
-        vram_estimate=4 * 1024**3,                # 4 GiB: your estimate, in bytes
-        timeout=120,                              # give up waiting for a slot after 2 min
+        vram_estimate=4 * 1024**3,  # 4 GiB: your estimate, in bytes
+        timeout=120,  # give up waiting for a slot after 2 min
     ) as session:
-        session.check_cancelled()                 # honour Cancel from the dashboard
-        session.first_token()                     # records time to first token
+        session.check_cancelled()  # honour Cancel from the dashboard
+        session.first_token()  # records time to first token
         session.set_tokens(input_tokens=12, output_tokens=40)
 ```
 

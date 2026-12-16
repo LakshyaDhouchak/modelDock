@@ -45,12 +45,12 @@ Save this as `first_workload.py`:
 from modeldock import ModelDock
 
 with ModelDock() as dock:
-    dock.start(block=False)                  # serve the dashboard from this process
+    dock.start(block=False)  # serve the dashboard from this process
     print("Dashboard:", dock.url)
 
     with dock.workload("hello-modeldock", runtime="ollama", model="llama3") as session:
         session.log("Starting")
-        session.check_cancelled()            # raises WorkloadCancelled if you click Cancel
+        session.check_cancelled()  # raises WorkloadCancelled if you click Cancel
         # ... call your model here ...
         session.set_tokens(input_tokens=12, output_tokens=40)
         session.log("Done")
@@ -77,18 +77,18 @@ Tell ModelDock how much your job needs and what the machine may use:
 from modeldock import ModelDock, ResourcePolicy
 
 policy = ResourcePolicy(
-    max_concurrent_workloads=1,     # one job at a time
-    max_ram_percent=80,             # keep system RAM under 80 %
-    max_vram_percent=85,            # keep each GPU's VRAM under 85 %
+    max_concurrent_workloads=1,  # one job at a time
+    max_ram_percent=80,  # keep system RAM under 80 %
+    max_vram_percent=85,  # keep each GPU's VRAM under 85 %
 )
 
 with ModelDock(resource_policy=policy) as dock:
     dock.start(block=False)
 
-    print(dock.check_admission(vram_estimate=6 * 1024**3))   # would a 6 GiB job fit now?
+    print(dock.check_admission(vram_estimate=6 * 1024**3))  # would a 6 GiB job fit now?
 
     with dock.workload("big-eval", vram_estimate=6 * 1024**3, timeout=300):
-        ...                                                  # waits until it fits
+        ...  # waits until it fits
 ```
 
 If the job would push memory over budget, it **waits in the queue** instead of starting. With

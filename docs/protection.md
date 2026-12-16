@@ -36,14 +36,14 @@ policy = ResourcePolicy(
     max_ram_percent=80,
     max_vram_percent=85,
     warning_margin_percent=10,
-    max_workload_vram_bytes=16 * 1024**3,   # reject any single job estimating > 16 GiB
-    on_pressure="queue",                    # or "reject"
-    on_unknown_telemetry="allow",           # or "reject"
-    queue_order="priority",                 # or "fifo"
+    max_workload_vram_bytes=16 * 1024**3,  # reject any single job estimating > 16 GiB
+    on_pressure="queue",  # or "reject"
+    on_unknown_telemetry="allow",  # or "reject"
+    queue_order="priority",  # or "fifo"
 )
 
-dock = ModelDock(resource_policy=policy)        # at construction
-dock.configure_policy(policy)                   # or later; saved by default
+dock = ModelDock(resource_policy=policy)  # at construction
+dock.configure_policy(policy)  # or later; saved by default
 ```
 
 Or in the dashboard: **Protection → Configure limits**. Every field is described in
@@ -103,16 +103,16 @@ try:
     with dock.workload("eval", vram_estimate=8 * 1024**3, timeout=300):
         ...
 except QueueFullError:
-    ...        # too many workloads waiting
+    ...  # too many workloads waiting
 except ResourceRejectedError:
-    ...        # over a per-workload cap, on_pressure="reject", or timed out waiting
+    ...  # over a per-workload cap, on_pressure="reject", or timed out waiting
 ```
 
 ## Asking "would this fit?"
 
 ```python
 decision = dock.check_admission(ram_estimate=4 * 1024**3, vram_estimate=8 * 1024**3)
-print(decision)   # the action (allow / queue / reject) and human-readable reasons
+print(decision)  # the action (allow / queue / reject) and human-readable reasons
 ```
 
 Nothing is registered or started. The dashboard's **Protection → Admission check** does the same.

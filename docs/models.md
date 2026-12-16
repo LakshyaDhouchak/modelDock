@@ -6,15 +6,15 @@ converts models; it shows what your runtimes have and asks them to load or unloa
 ## Listing models
 
 ```python
-inv = dock.inventory()                       # everything
-inv = dock.inventory(runtime="ollama")       # one runtime
-inv = dock.inventory(loaded=True)            # only loaded models
-inv = dock.inventory(search="llama")         # name contains "llama"
+inv = dock.inventory()  # everything
+inv = dock.inventory(runtime="ollama")  # one runtime
+inv = dock.inventory(loaded=True)  # only loaded models
+inv = dock.inventory(search="llama")  # name contains "llama"
 
 for m in inv.models:
     print(m.runtime, m.name, m.loaded, m.size_bytes)
 
-print(inv.errors)    # {"vllm": "Connection refused"} if a runtime failed to answer
+print(inv.errors)  # {"vllm": "Connection refused"} if a runtime failed to answer
 ```
 
 One runtime failing never hides the others' models.
@@ -48,7 +48,7 @@ Returns the runtime's own metadata. Today only Ollama provides extra details (te
 parameters). Other runtimes return the inventory fields.
 
 ```python
-dock.model_workloads("ollama", "llama3:8b")    # managed workloads that used it
+dock.model_workloads("ollama", "llama3:8b")  # managed workloads that used it
 ```
 
 ## Loading and unloading

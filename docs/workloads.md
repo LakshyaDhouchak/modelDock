@@ -38,9 +38,9 @@ with dock.workload(
     "nightly-eval",
     runtime="ollama",
     model="llama3",
-    priority=5,                    # higher starts first
-    timeout=120,                   # max seconds to wait for admission
-    ram_estimate=2 * 1024**3,      # your estimate, in bytes
+    priority=5,  # higher starts first
+    timeout=120,  # max seconds to wait for admission
+    ram_estimate=2 * 1024**3,  # your estimate, in bytes
     vram_estimate=6 * 1024**3,
     request_id="eval-2026-12-16",
     metadata={"dataset": "mmlu", "split": "test"},
@@ -125,7 +125,7 @@ affect admission of your managed workloads.
 ```python
 from modeldock import WorkloadStatus
 
-dock.workloads()                             # all managed workloads
+dock.workloads()  # all managed workloads
 dock.workloads(WorkloadStatus.RUNNING)
 dock.workload_logs(workload_id)
 ```

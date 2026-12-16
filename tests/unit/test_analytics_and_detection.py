@@ -3,7 +3,7 @@ from pathlib import Path
 
 from modeldock import ModelDock
 from modeldock.analytics import compute
-from modeldock.core.models import RuntimeActivity, WorkloadOrigin
+from modeldock.core.models import RuntimeActivity, WorkloadOrigin, WorkloadStatus
 from modeldock.resources.models import ProcessStats, ResourceSnapshot
 from modeldock.workloads.detection import MIB, observe
 
@@ -17,17 +17,27 @@ def finished(
     tokens: tuple[int, int] | None = None,
 ) -> str:
     job = dock.register_workload(name, model=model, runtime=runtime)
-    dock.start_workload(job.id)
+
+    started_at = datetime.now(timezone.utc)
+
+    # Simulate an admitted workload without depending on host RAM telemetry.
+    dock._workloads.update(
+        job.id,
+        status=WorkloadStatus.RUNNING,
+        started_at=started_at,
+    )
+
     if tokens:
         dock._workloads.update(
             job.id,
             input_tokens=tokens[0],
             output_tokens=tokens[1],
-            first_token_at=datetime.now(timezone.utc),
+            first_token_at=started_at,
         )
-    from modeldock.core.models import WorkloadStatus
 
-    dock.finish_workload(job.id, WorkloadStatus.FAILED if fail else WorkloadStatus.COMPLETED)
+    status = WorkloadStatus.FAILED if fail else WorkloadStatus.COMPLETED
+    dock._workloads.finish(job.id, status)
+
     return job.id
 
 
@@ -51,17 +61,32 @@ def test_analytics_counts_only_what_was_recorded(tmp_path: Path) -> None:
         assert dock.analytics("1h", runtime="vllm").totals.workloads == 1
 
 
-def test_analytics_range_excludes_old_workloads_and_reads_incidents(tmp_path: Path) -> None:
+def test_analytics_range_excludes_old_workloads_and_reads_incidents(
+    tmp_path: Path,
+) -> None:
     with ModelDock(data_dir=tmp_path, discover_runtimes=False) as dock:
         finished(dock, "a", "m", "r")
+
         later = datetime.now(timezone.utc) + timedelta(hours=3)
         db = dock._database()
+
         assert compute(db, "1h", now=later).totals.workloads == 0
         assert compute(db, "all", now=later).totals.workloads == 1
+
+        # Isolate the incident-filtering test from workload lifecycle events.
+        db.purge("events")
+
         dock.emit_event("resource.warning", "RAM is warning")
         dock.emit_event("workload.rejected", "too big")
         dock.emit_event("config.changed", "ignored")
-        assert dock.analytics("1h").incident_count == 2
+
+        analytics = dock.analytics("1h")
+
+        assert analytics.incident_count == 2
+        assert {incident.type for incident in analytics.incidents} == {
+            "resource.warning",
+            "workload.rejected",
+        }
 
 
 def proc(pid: int, name: str, cpu: float = 0, vram: int = 0) -> ProcessStats:

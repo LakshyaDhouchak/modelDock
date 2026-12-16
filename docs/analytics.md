@@ -10,6 +10,7 @@ a = dock.analytics("7d")
 a = dock.analytics("24h", model="llama3", runtime="ollama")
 
 from modeldock import WorkloadStatus
+
 a = dock.analytics("30d", status=WorkloadStatus.FAILED)
 ```
 
@@ -60,5 +61,6 @@ Every analytics chart has a **Table** toggle. The full data is also available as
 
 ```python
 import json
+
 print(json.dumps(dock.analytics("7d").model_dump(mode="json"), indent=2))
 ```

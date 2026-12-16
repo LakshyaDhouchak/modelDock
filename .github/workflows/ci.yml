@@ -22,7 +22,7 @@ jobs:
       - run: npx tsc --noEmit && npx vitest run && npm run build
         working-directory: frontend
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: dashboard
           path: src/modeldock/web/dist
@@ -39,7 +39,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v7
         with:
           name: dashboard
           path: src/modeldock/web/dist
@@ -48,13 +48,28 @@ jobs:
         with:
           python-version: "${{ matrix.python }}"
 
-      - run: python -m pip install --upgrade pip build
-      - run: pip install -e ".[dev]"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
 
-      - run: playwright install --with-deps chromium
+      - name: Install Playwright
+        run: playwright install --with-deps chromium
 
-      - run: ruff check . && ruff format --check . && mypy
+      - name: Ruff lint
+        run: ruff check .
 
-      - run: pytest
+      - name: Ruff formatting
+        run: ruff format --check .
 
-      - run: python -m build && python scripts/check_release.py
+      - name: MyPy type checking
+        run: mypy
+
+      - name: Tests
+        run: pytest
+
+      - name: Build package
+        run: python -m build
+
+      - name: Validate release
+        run: python scripts/check_release.py

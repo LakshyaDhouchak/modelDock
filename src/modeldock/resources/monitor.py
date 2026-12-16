@@ -16,6 +16,7 @@ from modeldock.resources.models import GpuStats, ProcessStats, ResourceSnapshot
 
 T = TypeVar("T")
 EXTRA_KEPT = 20  # recognised runtime processes kept beyond the top-N list
+MONITOR_STOP_TIMEOUT_SECONDS = 1
 
 
 class ResourceMonitor:
@@ -40,6 +41,9 @@ class ResourceMonitor:
         self._host = HostProvider()
         self._history: deque[ResourceSnapshot] = deque(maxlen=history_size)
         self._lock = threading.Lock()
+        self._sample_lock = threading.Lock()
+        self._provider_close_lock = threading.Lock()
+        self._providers_closed = False
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -58,7 +62,7 @@ class ResourceMonitor:
         self._limit = limit
 
     def sample(self) -> ResourceSnapshot:
-        with self._lock:
+        with self._sample_lock:
             errors: dict[str, str] = {}
 
             def read(key: str, fn: Callable[[], T]) -> T | None:
@@ -96,7 +100,8 @@ class ResourceMonitor:
                 workload_usage=usage,
                 interval_seconds=self._interval,
             )
-            self._history.append(snapshot)
+            with self._lock:
+                self._history.append(snapshot)
         for listener in list(self.listeners):
             try:
                 listener(snapshot)
@@ -166,24 +171,65 @@ class ResourceMonitor:
             return list(self._history)
 
     def start(self) -> None:
-        if not self.running:
-            self._stop.clear()
-            self._thread = threading.Thread(target=self._run, name="modeldock-monitor", daemon=True)
-            self._thread.start()
+        if self.running:
+            return
+
+        with self._provider_close_lock:
+            self._providers_closed = False
+
+        self._stop.clear()
+        self._thread = threading.Thread(
+            target=self._run,
+            name="modeldock-monitor",
+            daemon=True,
+        )
+        self._thread.start()
 
     def _run(self) -> None:
-        while not self._stop.is_set():
-            try:
-                self.sample()
-            except Exception:  # sampling must never end the monitoring thread
-                logging.getLogger(__name__).exception("Sampling failed")
-            self._stop.wait(self._interval)
+        try:
+            while not self._stop.is_set():
+                try:
+                    self.sample()
+                except Exception:
+                    logging.getLogger(__name__).exception("Sampling failed")
+
+                self._stop.wait(self._interval)
+        finally:
+            self._close_providers()
 
     def stop(self) -> None:
         self._stop.set()
-        if self._thread is not None:
-            self._thread.join(timeout=10)
-            self._thread = None
-        with self._lock:
-            for provider in self.hardware.providers():
-                provider.close()
+        thread = self._thread
+
+        if thread is not None:
+            if thread is threading.current_thread():
+                return
+
+            thread.join(timeout=MONITOR_STOP_TIMEOUT_SECONDS)
+
+            # Never discard a live thread or close hardware it may still use.
+            if thread.is_alive():
+                return
+
+            if self._thread is thread:
+                self._thread = None
+
+        self._close_providers()
+
+    def _close_providers(self) -> None:
+        """Close hardware providers after all sampling has finished."""
+        with self._sample_lock:
+            with self._provider_close_lock:
+                if self._providers_closed:
+                    return
+
+                for provider in self.hardware.providers():
+                    try:
+                        provider.close()
+                    except Exception:
+                        logging.getLogger(__name__).exception(
+                            "Failed to close hardware provider %s",
+                            provider.source,
+                        )
+
+                self._providers_closed = True

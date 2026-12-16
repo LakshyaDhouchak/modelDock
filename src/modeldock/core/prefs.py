@@ -8,6 +8,7 @@ from typing import Any
 
 from modeldock.core.config import Settings
 from modeldock.core.errors import ConfigurationError
+from modeldock.core.permissions import secure_directory, secure_file
 
 FILE = "settings.json"
 # Only these can be changed after start and are therefore remembered.
@@ -53,19 +54,37 @@ def load(data_dir: Path) -> tuple[dict[str, Any], str | None]:
     return known, None
 
 
+
 def save(data_dir: Path, values: dict[str, Any]) -> None:
-    """Write atomically with owner-only permissions."""
+    """Write settings atomically with private filesystem permissions."""
     path = data_dir / FILE
+    temp: str | None = None
+
     try:
-        data_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-        fd, temp = tempfile.mkstemp(dir=data_dir, prefix=".settings-", suffix=".tmp")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                json.dump(values, handle, indent=2, sort_keys=True)
-            os.chmod(temp, 0o600)
-            os.replace(temp, path)
-        except BaseException:
-            Path(temp).unlink(missing_ok=True)
-            raise
+        secure_directory(data_dir)
+
+        fd, temp = tempfile.mkstemp(
+            dir=data_dir,
+            prefix=".settings-",
+            suffix=".tmp",
+        )
+
+        # Secure the temporary file before writing sensitive settings.
+        secure_file(Path(temp))
+
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(values, handle, indent=2, sort_keys=True)
+
+        os.replace(temp, path)
+        temp = None
+
+        # Enforce permissions on the final destination as well.
+        secure_file(path)
+
     except OSError as exc:
-        raise ConfigurationError(f"Cannot save {path}: {exc}") from exc
+        raise ConfigurationError(
+            f"Cannot save {path}: {exc}"
+        ) from exc
+    finally:
+        if temp is not None:
+            Path(temp).unlink(missing_ok=True)
