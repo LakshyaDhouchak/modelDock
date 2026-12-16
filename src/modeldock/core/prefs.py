@@ -54,7 +54,6 @@ def load(data_dir: Path) -> tuple[dict[str, Any], str | None]:
     return known, None
 
 
-
 def save(data_dir: Path, values: dict[str, Any]) -> None:
     """Write settings atomically with private filesystem permissions."""
     path = data_dir / FILE
@@ -82,9 +81,7 @@ def save(data_dir: Path, values: dict[str, Any]) -> None:
         secure_file(path)
 
     except OSError as exc:
-        raise ConfigurationError(
-            f"Cannot save {path}: {exc}"
-        ) from exc
+        raise ConfigurationError(f"Cannot save {path}: {exc}") from exc
     finally:
         if temp is not None:
             Path(temp).unlink(missing_ok=True)
