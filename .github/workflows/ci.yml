@@ -1,31 +1,60 @@
+
 name: ci
+
 on: [push, pull_request]
+
 jobs:
   frontend:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
       - run: npm ci
         working-directory: frontend
+
       - run: npx tsc --noEmit && npx vitest run && npm run build
         working-directory: frontend
-      - uses: actions/upload-artifact@v4
-        with: { name: dashboard, path: src/modeldock/web/dist }
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: dashboard
+          path: src/modeldock/web/dist
+
   python:
     needs: frontend
     runs-on: ubuntu-latest
+
     strategy:
-      matrix: { python: ["3.10", "3.12", "3.13"] }
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12", "3.13"]
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: dashboard, path: src/modeldock/web/dist }
-      - uses: actions/setup-python@v5
-        with: { python-version: "${{ matrix.python }}" }
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: dashboard
+          path: src/modeldock/web/dist
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "${{ matrix.python }}"
+
+      - run: python -m pip install --upgrade pip build
       - run: pip install -e ".[dev]"
+
       - run: playwright install --with-deps chromium
+
       - run: ruff check . && ruff format --check . && mypy
+
       - run: pytest
+
       - run: python -m build && python scripts/check_release.py
