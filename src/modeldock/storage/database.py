@@ -1,7 +1,6 @@
-
 """Thread-safe SQLite persistence with private filesystem permissions."""
 
-import os
+import json
 import sqlite3
 import threading
 import time
@@ -30,7 +29,12 @@ SAMPLE_COLUMNS = (
     "gpu_temp",
     "disk_percent",
 )
-FINISHED = "json_extract(data, '$.status') IN ('completed', 'failed', 'cancelled')"
+FINISHED_WORKLOAD_DELETE = (
+    "DELETE FROM workloads WHERE rowid IN "
+    "(SELECT rowid FROM workloads "
+    "WHERE json_extract(data, '$.status') IN ('completed', 'failed', 'cancelled') "
+    "ORDER BY rowid DESC LIMIT -1 OFFSET ?)"
+)
 
 
 class Database:
@@ -50,15 +54,11 @@ class Database:
         try:
             self._conn = self._open(path)
         except sqlite3.OperationalError as exc:
-            raise StorageError(
-                f"Cannot open database {path}: {exc}"
-            ) from exc
+            raise StorageError(f"Cannot open database {path}: {exc}") from exc
         except sqlite3.DatabaseError as exc:
             self._conn = self._recover(path, exc)
         except (OSError, StorageError) as exc:
-            raise StorageError(
-                f"Cannot open database {path}: {exc}"
-            ) from exc
+            raise StorageError(f"Cannot open database {path}: {exc}") from exc
 
     @staticmethod
     def _secure_database_files(path: Path) -> None:
@@ -87,9 +87,7 @@ class Database:
             conn.execute("PRAGMA busy_timeout=10000")
 
             if conn.execute("PRAGMA quick_check").fetchone()[0] != "ok":
-                raise sqlite3.DatabaseError(
-                    "database failed its integrity check"
-                )
+                raise sqlite3.DatabaseError("database failed its integrity check")
 
             migrate(conn, path)
 
@@ -121,9 +119,7 @@ class Database:
             conn = self._open(path)
 
         except (OSError, sqlite3.Error, StorageError) as exc:
-            raise StorageError(
-                f"Cannot open or repair database {path}: {cause}"
-            ) from exc
+            raise StorageError(f"Cannot open or repair database {path}: {cause}") from exc
 
         self.recovered_from = aside
         return conn
@@ -131,10 +127,7 @@ class Database:
     def _write(self, *statements: tuple[str, tuple[object, ...]]) -> int:
         try:
             with self._lock, self._conn:
-                ids = [
-                    self._conn.execute(sql, args).lastrowid
-                    for sql, args in statements
-                ]
+                ids = [self._conn.execute(sql, args).lastrowid for sql, args in statements]
         except sqlite3.Error as exc:
             raise StorageError(str(exc)) from exc
 
@@ -188,28 +181,36 @@ class Database:
         type_: str | None = None,
     ) -> list[Event]:
         """Newest first, or oldest first when reading forward from `after`."""
-        where, args = ["id > ?"], [after or 0]
+        read_args: tuple[object, ...]
+        if type_ is None:
+            if after is None:
+                sql = (
+                    "SELECT id, created_at, type, message FROM events "
+                    "WHERE id > ? ORDER BY id DESC LIMIT ?"
+                )
+            else:
+                sql = (
+                    "SELECT id, created_at, type, message FROM events "
+                    "WHERE id > ? ORDER BY id ASC LIMIT ?"
+                )
+            read_args = (after or 0, limit)
+        else:
+            if after is None:
+                sql = (
+                    "SELECT id, created_at, type, message FROM events "
+                    "WHERE id > ? AND type = ? ORDER BY id DESC LIMIT ?"
+                )
+            else:
+                sql = (
+                    "SELECT id, created_at, type, message FROM events "
+                    "WHERE id > ? AND type = ? ORDER BY id ASC LIMIT ?"
+                )
+            read_args = (after or 0, type_, limit)
 
-        if type_ is not None:
-            where.append("type = ?")
-
-        order = "DESC" if after is None else "ASC"
-
-        rows = self._read(
-            "SELECT id, created_at, type, message FROM events "
-            f"WHERE {' AND '.join(where)} ORDER BY id {order} LIMIT ?",
-            (
-                *args,
-                *([] if type_ is None else [type_]),
-                limit,
-            ),
-        )
+        rows = self._read(sql, read_args)
 
         keys = ("id", "created_at", "type", "message")
-        return [
-            Event.model_validate(dict(zip(keys, row, strict=True)))
-            for row in rows
-        ]
+        return [Event.model_validate(dict(zip(keys, row, strict=True))) for row in rows]
 
     def events_since(
         self,
@@ -221,25 +222,25 @@ class Database:
         if not types:
             return []
 
-        marks = ",".join("?" * len(types))
-        args: list[object] = [*types]
-        where = f"type IN ({marks})"
-
+        args: list[object] = [json.dumps(types)]
         if since is not None:
-            where += " AND created_at >= ?"
             args.append(since.isoformat())
+            sql = (
+                "SELECT id, created_at, type, message FROM events "
+                "WHERE type IN (SELECT value FROM json_each(?)) "
+                "AND created_at >= ? ORDER BY id LIMIT ?"
+            )
+        else:
+            sql = (
+                "SELECT id, created_at, type, message FROM events "
+                "WHERE type IN (SELECT value FROM json_each(?)) "
+                "ORDER BY id LIMIT ?"
+            )
 
-        rows = self._read(
-            "SELECT id, created_at, type, message FROM events "
-            f"WHERE {where} ORDER BY id LIMIT ?",
-            (*args, limit),
-        )
+        rows = self._read(sql, (*args, limit))
 
         keys = ("id", "created_at", "type", "message")
-        return [
-            Event.model_validate(dict(zip(keys, row, strict=True)))
-            for row in rows
-        ]
+        return [Event.model_validate(dict(zip(keys, row, strict=True))) for row in rows]
 
     def last_event_id(self) -> int:
         return int(
@@ -272,18 +273,15 @@ class Database:
                 ),
             ),
             (
-                f"DELETE FROM workloads WHERE rowid IN (SELECT rowid FROM workloads "
-                f"WHERE {FINISHED} ORDER BY rowid DESC LIMIT -1 OFFSET ?)",
+                FINISHED_WORKLOAD_DELETE,
                 (WORKLOAD_LIMIT,),
             ),
             (
-                "DELETE FROM logs WHERE workload_id NOT IN "
-                "(SELECT id FROM workloads)",
+                "DELETE FROM logs WHERE workload_id NOT IN (SELECT id FROM workloads)",
                 (),
             ),
             (
-                "DELETE FROM workload_samples WHERE workload_id NOT IN "
-                "(SELECT id FROM workloads)",
+                "DELETE FROM workload_samples WHERE workload_id NOT IN (SELECT id FROM workloads)",
                 (),
             ),
         )
@@ -291,8 +289,7 @@ class Database:
     def add_log(self, workload_id: str, level: str, message: str) -> None:
         self._write(
             (
-                "INSERT INTO logs (workload_id, created_at, level, message) "
-                "VALUES (?, ?, ?, ?)",
+                "INSERT INTO logs (workload_id, created_at, level, message) VALUES (?, ?, ?, ?)",
                 (workload_id, datetime.now(timezone.utc).isoformat(), level, message),
             ),
             (
@@ -304,16 +301,12 @@ class Database:
 
     def logs(self, workload_id: str) -> list[LogEntry]:
         rows = self._read(
-            "SELECT created_at, level, message FROM logs "
-            "WHERE workload_id = ? ORDER BY id",
+            "SELECT created_at, level, message FROM logs WHERE workload_id = ? ORDER BY id",
             (workload_id,),
         )
 
         keys = ("created_at", "level", "message")
-        return [
-            LogEntry.model_validate(dict(zip(keys, row, strict=True)))
-            for row in rows
-        ]
+        return [LogEntry.model_validate(dict(zip(keys, row, strict=True))) for row in rows]
 
     def workload(self, id_: str) -> Workload | None:
         rows = self._read(
@@ -327,22 +320,19 @@ class Database:
         self,
         status: WorkloadStatus | None = None,
     ) -> list[Workload]:
-        where = ""
         args: tuple[str, ...] = ()
 
         if status is not None:
-            where = "WHERE json_extract(data, '$.status') = ? "
             args = (status.value,)
 
-        rows = self._read(
-            f"SELECT data FROM workloads {where}ORDER BY rowid",
-            args,
+        sql = (
+            "SELECT data FROM workloads WHERE json_extract(data, '$.status') = ? ORDER BY rowid"
+            if status is not None
+            else "SELECT data FROM workloads ORDER BY rowid"
         )
+        rows = self._read(sql, args)
 
-        return [
-            Workload.model_validate_json(str(row[0]))
-            for row in rows
-        ]
+        return [Workload.model_validate_json(str(row[0])) for row in rows]
 
     # resource history
 
@@ -356,8 +346,10 @@ class Database:
 
         self._write(
             (
-                f"INSERT OR REPLACE INTO samples ({', '.join(columns)}) "
-                f"VALUES ({', '.join('?' * len(columns))})",
+                "INSERT OR REPLACE INTO samples "
+                "(ts, cpu, ram_percent, ram_used, ram_total, gpu_percent, "
+                "vram_used, vram_total, gpu_temp, disk_percent) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 row,
             )
         )
@@ -391,10 +383,7 @@ class Database:
         )
 
         keys = ("ts", "cpu", "rss", "vram", "gpu")
-        return [
-            dict(zip(keys, row, strict=True))
-            for row in reversed(rows)
-        ]
+        return [dict(zip(keys, row, strict=True)) for row in reversed(rows)]
 
     def samples(
         self,
@@ -431,38 +420,53 @@ class Database:
             "n",
         )
 
-        return [
-            dict(zip(keys, row, strict=True))
-            for row in rows
-        ]
+        return [dict(zip(keys, row, strict=True)) for row in rows]
 
     def sample_peaks(self, since: float | None) -> dict[str, Any]:
-        where, args = (
-            ("WHERE ts >= ?", (since,))
-            if since is not None
-            else ("", ())
-        )
+        args = (since,) if since is not None else ()
 
         out: dict[str, Any] = {}
 
-        for key, column in (
-            ("ram_percent", "ram_percent"),
-            ("vram_used", "vram_used"),
-            ("gpu_percent", "gpu_percent"),
-            ("cpu", "cpu"),
-        ):
+        peak_queries = {
+            "ram_percent": (
+                "SELECT ram_percent, ts FROM samples "
+                "WHERE ts >= ? AND ram_percent IS NOT NULL "
+                "ORDER BY ram_percent DESC LIMIT 1",
+                "SELECT ram_percent, ts FROM samples "
+                "WHERE ram_percent IS NOT NULL "
+                "ORDER BY ram_percent DESC LIMIT 1",
+            ),
+            "vram_used": (
+                "SELECT vram_used, ts FROM samples "
+                "WHERE ts >= ? AND vram_used IS NOT NULL "
+                "ORDER BY vram_used DESC LIMIT 1",
+                "SELECT vram_used, ts FROM samples "
+                "WHERE vram_used IS NOT NULL "
+                "ORDER BY vram_used DESC LIMIT 1",
+            ),
+            "gpu_percent": (
+                "SELECT gpu_percent, ts FROM samples "
+                "WHERE ts >= ? AND gpu_percent IS NOT NULL "
+                "ORDER BY gpu_percent DESC LIMIT 1",
+                "SELECT gpu_percent, ts FROM samples "
+                "WHERE gpu_percent IS NOT NULL "
+                "ORDER BY gpu_percent DESC LIMIT 1",
+            ),
+            "cpu": (
+                "SELECT cpu, ts FROM samples "
+                "WHERE ts >= ? AND cpu IS NOT NULL "
+                "ORDER BY cpu DESC LIMIT 1",
+                "SELECT cpu, ts FROM samples WHERE cpu IS NOT NULL ORDER BY cpu DESC LIMIT 1",
+            ),
+        }
+
+        for key, (sql_since, sql_all) in peak_queries.items():
             rows = self._read(
-                f"SELECT {column}, ts FROM samples {where} "
-                f"{'AND' if where else 'WHERE'} {column} IS NOT NULL "
-                f"ORDER BY {column} DESC LIMIT 1",
-                args,
+                sql_since if since is not None else sql_all,
+                args if since is not None else (),
             )
 
-            out[key] = (
-                (rows[0][0], rows[0][1])
-                if rows
-                else None
-            )
+            out[key] = (rows[0][0], rows[0][1]) if rows else None
 
         return out
 
@@ -471,9 +475,7 @@ class Database:
         return None if value is None else float(value)
 
     def sample_count(self) -> int:
-        return int(
-            self._read("SELECT COUNT(*) FROM samples", ())[0][0]
-        )
+        return int(self._read("SELECT COUNT(*) FROM samples", ())[0][0])
 
     def prune_samples(self, older_than: float) -> None:
         self._write(
@@ -505,10 +507,11 @@ class Database:
                 "DELETE FROM logs",
             ],
             "workloads": [
-                f"DELETE FROM workloads WHERE {FINISHED}",
+                "DELETE FROM workloads WHERE "
+                "json_extract(data, '$.status') IN "
+                "('completed', 'failed', 'cancelled')",
                 "DELETE FROM logs WHERE workload_id NOT IN (SELECT id FROM workloads)",
-                "DELETE FROM workload_samples WHERE workload_id NOT IN "
-                "(SELECT id FROM workloads)",
+                "DELETE FROM workload_samples WHERE workload_id NOT IN (SELECT id FROM workloads)",
             ],
         }
 
@@ -517,16 +520,11 @@ class Database:
 
         try:
             with self._lock, self._conn:
-                return sum(
-                    self._conn.execute(sql).rowcount
-                    for sql in statements[scope]
-                )
+                return sum(self._conn.execute(sql).rowcount for sql in statements[scope])
         except sqlite3.Error as exc:
             raise StorageError(str(exc)) from exc
 
     def close(self) -> None:
         with self._lock:
             self._conn.close()
-            self._secure_database_files(
-                self._data_dir / "modeldock.db"
-            )
+            self._secure_database_files(self._data_dir / "modeldock.db")

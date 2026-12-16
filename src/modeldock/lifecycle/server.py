@@ -1,4 +1,3 @@
-
 """Local server lifecycle: bind, run, stop."""
 
 import os
@@ -93,8 +92,7 @@ class ServerLifecycle:
 
             if thread.is_alive():
                 raise TimeoutError(
-                    "ModelDock server did not stop within "
-                    f"{SERVER_JOIN_SECONDS} seconds"
+                    f"ModelDock server did not stop within {SERVER_JOIN_SECONDS} seconds"
                 )
 
             with self._lock:

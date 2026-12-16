@@ -1,4 +1,3 @@
-
 """Private filesystem permissions for ModelDock's sensitive data."""
 
 import os
@@ -15,9 +14,7 @@ def secure_directory(path: Path) -> None:
         elif os.name == "nt":
             _secure_windows(path, directory=True)
         else:
-            raise OSError(
-                f"Unsupported operating system for filesystem security: {os.name}"
-            )
+            raise OSError(f"Unsupported operating system for filesystem security: {os.name}")
     except OSError:
         raise
 
@@ -32,21 +29,17 @@ def secure_file(path: Path) -> None:
     elif os.name == "nt":
         _secure_windows(path, directory=False)
     else:
-        raise OSError(
-            f"Unsupported operating system for filesystem security: {os.name}"
-        )
+        raise OSError(f"Unsupported operating system for filesystem security: {os.name}")
 
 
 def _secure_windows(path: Path, *, directory: bool) -> None:
     """Apply a protected Windows DACL for the current user, SYSTEM and admins."""
     try:
-        import win32api
-        import win32security
-        import ntsecuritycon
+        import ntsecuritycon  # type: ignore[import-untyped]
+        import win32api  # type: ignore[import-untyped]
+        import win32security  # type: ignore[import-untyped]
     except ImportError as exc:
-        raise OSError(
-            "Windows filesystem security requires pywin32"
-        ) from exc
+        raise OSError("Windows filesystem security requires pywin32") from exc
 
     token = win32security.OpenProcessToken(
         win32api.GetCurrentProcess(),
@@ -75,10 +68,7 @@ def _secure_windows(path: Path, *, directory: bool) -> None:
 
     inheritance_flags = 0
     if directory:
-        inheritance_flags = (
-            win32security.OBJECT_INHERIT_ACE
-            | win32security.CONTAINER_INHERIT_ACE
-        )
+        inheritance_flags = win32security.OBJECT_INHERIT_ACE | win32security.CONTAINER_INHERIT_ACE
 
     for sid in (user_sid, system_sid, administrators_sid):
         acl.AddAccessAllowedAceEx(
@@ -89,8 +79,7 @@ def _secure_windows(path: Path, *, directory: bool) -> None:
         )
 
     security_information = (
-        win32security.DACL_SECURITY_INFORMATION
-        | win32security.PROTECTED_DACL_SECURITY_INFORMATION
+        win32security.DACL_SECURITY_INFORMATION | win32security.PROTECTED_DACL_SECURITY_INFORMATION
     )
 
     win32security.SetNamedSecurityInfo(
