@@ -28,7 +28,7 @@ def _nvidia_smi_utilization(index: int) -> tuple[float | None, str | None]:
         return None, "nvidia-smi was not found on PATH"
 
     try:
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603 - executable is resolved from PATH; shell=False and argv is fixed
             [
                 executable,
                 f"--id={index}",
