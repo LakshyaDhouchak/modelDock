@@ -1,4 +1,3 @@
-
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -104,9 +103,7 @@ def test_nvidia_smi_rejects_invalid_output(monkeypatch) -> None:
     monkeypatch.setattr(
         nvidia.subprocess,
         "run",
-        lambda *args, **kwargs: subprocess.CompletedProcess(
-            args[0], 0, stdout="101\n", stderr=""
-        ),
+        lambda *args, **kwargs: subprocess.CompletedProcess(args[0], 0, stdout="101\n", stderr=""),
     )
 
     provider = NvidiaProvider(FailingUtilizationNvml())

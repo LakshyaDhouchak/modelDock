@@ -1,4 +1,3 @@
-
 """NVIDIA GPU readings through NVML, with an nvidia-smi utilization fallback."""
 
 import re
@@ -101,8 +100,7 @@ class NvidiaProvider:
                 percent, fallback_error = _nvidia_smi_utilization(i)
                 if percent is None:
                     self.metric_errors[i] = (
-                        f"NVML utilization failed: {exc}; "
-                        f"fallback failed: {fallback_error}"
+                        f"NVML utilization failed: {exc}; fallback failed: {fallback_error}"
                     )
 
             name = _try(lambda: n.nvmlDeviceGetName(h))
@@ -132,17 +130,10 @@ class NvidiaProvider:
                 vram[pid] = vram.get(pid, 0) + size
 
             for u in (
-                _try(
-                    lambda: n.nvmlDeviceGetProcessUtilization(
-                        h, self._last_seen.get(i, 0)
-                    )
-                )
-                or []
+                _try(lambda: n.nvmlDeviceGetProcessUtilization(h, self._last_seen.get(i, 0))) or []
             ):
                 busy[u.pid] = max(busy.get(u.pid, 0.0), float(u.smUtil))
-                self._last_seen[i] = max(
-                    self._last_seen.get(i, 0), int(u.timeStamp)
-                )
+                self._last_seen[i] = max(self._last_seen.get(i, 0), int(u.timeStamp))
 
         self.process_gpu_percent = busy
         return gpus, vram
